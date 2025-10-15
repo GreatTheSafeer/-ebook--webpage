@@ -1,0 +1,2856 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiquidRead - Interactive Book Reader</title>
+
+    <!-- External Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow: hidden;
+            color: #333;
+        }
+
+        /* Liquid Background */
+        .liquid-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -2;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            overflow: hidden;
+        }
+
+        #liquidCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        /* Main Container */
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* Book Container */
+        .book-container {
+            perspective: 2000px;
+            width: 100%;
+            max-width: 900px;
+            height: 600px;
+            margin: 0 auto 30px;
+            position: relative;
+        }
+
+        .book {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.645, 0.045, 0.355, 1);
+        }
+
+        .page {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 10px;
+            padding: 40px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .page-content {
+            height: 100%;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+
+        .page-content h2 {
+            color: #2c3e50;
+            margin-bottom: 25px;
+            font-size: 2.2em;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+
+        .page-content p {
+            font-size: 1.3em;
+            line-height: 1.7;
+            color: #555;
+            margin-bottom: 20px;
+        }
+
+        .page-content .highlight {
+            background-color: #fff3cd;
+            transition: background-color 0.3s ease;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+
+        /* Control Panel */
+        .control-panel {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .control-btn {
+            padding: 14px 25px;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 25px;
+            color: white;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15);
+        }
+
+        .control-btn:active {
+            transform: translateY(0);
+        }
+
+        .control-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Progress Indicator */
+        .progress-indicator {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .progress-bar {
+            width: 400px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+            margin: 0 auto 10px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #4CAF50;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        .progress-text {
+            color: white;
+            font-size: 1.1em;
+            font-weight: 500;
+        }
+
+        /* Gesture Feedback */
+        .gesture-feedback {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            display: none;
+            z-index: 100;
+        }
+
+        .gesture-feedback.show {
+            display: block;
+            animation: fadeInOut 2s ease;
+        }
+
+        @keyframes fadeInOut {
+            0% {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+
+            20% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            80% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            100% {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+        }
+
+        /* Voice Control Indicator */
+        .voice-indicator {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(52, 152, 219, 0.9);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            z-index: 100;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .voice-indicator.listening {
+            background: rgba(231, 76, 60, 0.9);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        /* Webcam Feed */
+        .webcam-feed {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            z-index: 100;
+        }
+
+        .webcam-feed video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .book-container {
+                height: 500px;
+            }
+
+            .page {
+                padding: 25px;
+            }
+
+            .page-content h2 {
+                font-size: 1.8em;
+            }
+
+            .page-content p {
+                font-size: 1.1em;
+            }
+
+            .progress-bar {
+                width: 300px;
+            }
+
+            .control-btn {
+                padding: 12px 20px;
+                font-size: 1em;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .book-container {
+                height: 400px;
+            }
+
+            .page {
+                padding: 20px;
+            }
+
+            .page-content h2 {
+                font-size: 1.5em;
+            }
+
+            .page-content p {
+                font-size: 1em;
+            }
+
+            .progress-bar {
+                width: 250px;
+            }
+
+            .control-panel {
+                gap: 10px;
+            }
+
+            .control-btn {
+                padding: 10px 15px;
+                font-size: 0.9em;
+            }
+        }
+
+        /* Accessibility */
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Liquid Background Canvas -->
+    <div class="liquid-background"></div>
+    <canvas id="liquidCanvas"></canvas>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Book Container -->
+        <div class="book-container">
+            <div class="book">
+                <!-- Page 1 -->
+                <div class="page active" id="page-1">
+                    <div class="page-content">
+                        <h2>Welcome to LiquidRead</h2>
+                        <p>LiquidRead is an interactive book reader that combines cutting-edge technology with beautiful
+                            design to create an immersive reading experience.</p>
+                        <p>Use gestures, voice commands, or traditional controls to navigate through the book. Swipe
+                            left or right to turn pages, use pinch gestures to highlight text, or simply tell the book
+                            what you want to do.</p>
+                        <p>This innovative approach to reading makes content more accessible and engaging for all users.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Page 2 -->
+                <div class="page" id="page-2">
+                    <div class="page-content">
+                        <h2>The Future of Reading</h2>
+                        <p>With advancements in AI and human-computer interaction, reading is evolving beyond static
+                            pages. LiquidRead brings together:</p>
+                        <p>• <strong>Gesture Control</strong>: Navigate with simple hand movements</p>
+                        <p>• <strong>Voice Commands</strong>: Control the book with your voice</p>
+                        <p>• <strong>3D Animations</strong>: Enjoy fluid page transitions</p>
+                        <p>• <strong>Adaptive UI</strong>: Interface that responds to your interactions</p>
+                        <p>This is just the beginning of how technology will transform how we consume written content.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Page 3 -->
+                <div class="page" id="page-3">
+                    <div class="page-content">
+                        <h2>Getting Started</h2>
+                        <p>To get the most out of LiquidRead, follow these simple steps:</p>
+                        <p>1. <strong>Enable your camera</strong> for gesture controls when prompted</p>
+                        <p>2. <strong>Allow microphone access</strong> for voice commands</p>
+                        <p>3. <strong>Try basic gestures</strong>:
+                            <br>- Swipe right → Next page
+                            <br>- Swipe left → Previous page
+                            <br>- Pinch → Highlight text
+                        </p>
+                        <p>4. <strong>Use voice commands</strong> like:
+                            <br>- "Next page"
+                            <br>- "Previous page"
+                            <br>- "Start reading"
+                            <br>- "Stop reading"
+                            <br>- "Highlight this"
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Page 4 -->
+                <div class="page" id="page-4">
+                    <div class="page-content">
+                        <h2>The Technology Behind LiquidRead</h2>
+                        <p>LiquidRead is built using modern web technologies that work together to create a seamless
+                            experience:</p>
+                        <p>• <strong>Three.js</strong>: Powers the 3D book animations and effects</p>
+                        <p>• <strong>MediaPipe</strong>: Google's framework for hand tracking and gesture recognition
+                        </p>
+                        <p>• <strong>Web Speech API</strong>: Enables voice recognition and synthesis</p>
+                        <p>• <strong>GSAP</strong>: Creates smooth, performant animations</p>
+                        <p>• <strong>Canvas API</strong>: Renders the dynamic liquid background</p>
+                        <p>All these technologies work in harmony within your web browser, requiring no additional
+                            software or plugins.</p>
+                    </div>
+                </div>
+
+                <!-- Page 5 -->
+                <div class="page" id="page-5">
+                    <div class="page-content">
+                        <h2>Accessibility Features</h2>
+                        <p>LiquidRead is designed with accessibility at its core, ensuring that everyone can enjoy the
+                            reading experience:</p>
+                        <p>• <strong>Multiple input methods</strong>: Use mouse, keyboard, touch, gestures, or voice</p>
+                        <p>• <strong>Screen reader compatible</strong>: Works with assistive technologies</p>
+                        <p>• <strong>High contrast mode</strong>: Automatic detection of user preferences</p>
+                        <p>• <strong>Reduced motion support</strong>: Respects user motion sensitivity settings</p>
+                        <p>• <strong>Keyboard navigation</strong>: Full functionality without a mouse</p>
+                        <p>We believe that innovative technology should be accessible to everyone, regardless of ability
+                            or preferred interaction method.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Control Panel -->
+        <div class="control-panel">
+            <button class="control-btn prev-btn">
+                <span>←</span> Previous
+            </button>
+
+            <button class="control-btn voice-toggle">
+                <span>🎤</span> Voice Control
+            </button>
+
+            <button class="control-btn gesture-toggle">
+                <span>👋</span> Gesture Control
+            </button>
+
+            <button class="control-btn highlight-btn">
+                <span>🔍</span> Highlight
+            </button>
+
+            <button class="control-btn next-btn">
+                Next <span>→</span>
+            </button>
+        </div>
+
+        <!-- Progress Indicator -->
+        <div class="progress-indicator">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <span class="progress-text" id="progress-text">Page 1 of 5</span>
+        </div>
+    </div>
+
+    <!-- Gesture Feedback -->
+    <div class="gesture-feedback" id="gesture-feedback">
+        Gesture detected: <span id="gesture-type"></span>
+    </div>
+
+    <!-- Voice Control Indicator -->
+    <div class="voice-indicator" id="voice-indicator">
+        <span>🎤</span>
+        <span id="voice-status">Voice Control Ready</span>
+    </div>
+
+    <!-- Webcam Feed -->
+    <div class="webcam-feed" id="webcam-feed" style="display: none;">
+        <video id="webcam-video" autoplay></video>
+    </div>
+
+    <script>
+        // Main Application
+        class LiquidRead {
+            constructor() {
+                this.currentPage = 1;
+                this.totalPages = 5;
+                this.isAnimating = false;
+                this.gestureEnabled = false;
+                this.voiceEnabled = false;
+
+                // Initialize components
+                this.bookManager = new BookManager(this);
+                this.liquidBackground = new LiquidBackground();
+                this.gestureController = new GestureController(this);
+                this.voiceController = new VoiceController(this);
+
+                this.init();
+            }
+
+            init() {
+                this.setupEventListeners();
+                this.updateProgress();
+                console.log('LiquidRead initialized successfully!');
+            }
+
+            setupEventListeners() {
+                // Navigation buttons
+                document.querySelector('.prev-btn').addEventListener('click', () => this.previousPage());
+                document.querySelector('.next-btn').addEventListener('click', () => this.nextPage());
+
+                // Toggle buttons
+                document.querySelector('.voice-toggle').addEventListener('click', () => this.toggleVoiceControl());
+                document.querySelector('.gesture-toggle').addEventListener('click', () => this.toggleGestureControl());
+                document.querySelector('.highlight-btn').addEventListener('click', () => this.highlightText());
+
+                // Keyboard navigation
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowRight') this.nextPage();
+                    if (e.key === 'ArrowLeft') this.previousPage();
+                    if (e.key === 'h' || e.key === 'H') this.highlightText();
+                });
+            }
+
+            nextPage() {
+                if (this.isAnimating || this.currentPage >= this.totalPages) return;
+
+                this.isAnimating = true;
+                this.currentPage++;
+                this.bookManager.showPage(this.currentPage);
+                this.updateProgress();
+
+                setTimeout(() => {
+                    this.isAnimating = false;
+                }, 600);
+            }
+
+            previousPage() {
+                if (this.isAnimating || this.currentPage <= 1) return;
+
+                this.isAnimating = true;
+                this.currentPage--;
+                this.bookManager.showPage(this.currentPage);
+                this.updateProgress();
+
+                setTimeout(() => {
+                    this.isAnimating = false;
+                }, 600);
+            }
+
+            updateProgress() {
+                const progressFill = document.getElementById('progress-fill');
+                const progressText = document.getElementById('progress-text');
+                const progress = (this.currentPage / this.totalPages) * 100;
+
+                if (progressFill) {
+                    progressFill.style.width = `${progress}%`;
+                }
+                if (progressText) {
+                    progressText.textContent = `Page ${this.currentPage} of ${this.totalPages}`;
+                }
+            }
+
+            toggleVoiceControl() {
+                this.voiceEnabled = !this.voiceEnabled;
+                const voiceBtn = document.querySelector('.voice-toggle');
+                const voiceIndicator = document.getElementById('voice-indicator');
+
+                if (this.voiceEnabled) {
+                    this.voiceController.startListening();
+                    voiceBtn.innerHTML = '<span>🎤</span> Stop Voice';
+                    voiceIndicator.classList.add('listening');
+                } else {
+                    this.voiceController.stopListening();
+                    voiceBtn.innerHTML = '<span>🎤</span> Voice Control';
+                    voiceIndicator.classList.remove('listening');
+                }
+            }
+
+            toggleGestureControl() {
+                this.gestureEnabled = !this.gestureEnabled;
+                const gestureBtn = document.querySelector('.gesture-toggle');
+                const webcamFeed = document.getElementById('webcam-feed');
+
+                if (this.gestureEnabled) {
+                    this.gestureController.startHandTracking();
+                    gestureBtn.innerHTML = '<span>👋</span> Stop Gestures';
+                    webcamFeed.style.display = 'block';
+                } else {
+                    this.gestureController.stopHandTracking();
+                    gestureBtn.innerHTML = '<span>👋</span> Gesture Control';
+                    webcamFeed.style.display = 'none';
+                }
+            }
+
+            highlightText() {
+                this.bookManager.highlightCurrentSentence();
+            }
+
+            showGestureFeedback(gestureType) {
+                const feedback = document.getElementById('gesture-feedback');
+                const gestureTypeElem = document.getElementById('gesture-type');
+
+                gestureTypeElem.textContent = gestureType;
+                feedback.classList.add('show');
+
+                setTimeout(() => {
+                    feedback.classList.remove('show');
+                }, 2000);
+            }
+        }
+
+        // Book Manager
+        class BookManager {
+            constructor(app) {
+                this.app = app;
+            }
+
+            showPage(pageNumber) {
+                // Hide all pages
+                document.querySelectorAll('.page').forEach(page => {
+                    page.classList.remove('active');
+                });
+
+                // Show current page with animation
+                const currentPageElem = document.getElementById(`page-${pageNumber}`);
+                if (currentPageElem) {
+                    currentPageElem.classList.add('active');
+
+                    // Add entrance animation
+                    gsap.fromTo(currentPageElem,
+                        { opacity: 0, x: pageNumber > this.app.currentPage ? 50 : -50 },
+                        { opacity: 1, x: 0, duration: 0.6, ease: "power2.out" }
+                    );
+                }
+            }
+
+            highlightCurrentSentence() {
+                const selection = window.getSelection();
+                if (selection.toString().length > 0) {
+                    const range = selection.getRangeAt(0);
+                    const span = document.createElement('span');
+                    span.className = 'highlight';
+
+                    range.surroundContents(span);
+                    selection.removeAllRanges();
+
+                    // Remove highlight after 3 seconds
+                    setTimeout(() => {
+                        span.outerHTML = span.innerHTML;
+                    }, 3000);
+                } else {
+                    // If no text selected, highlight a random paragraph
+                    const currentPage = document.querySelector('.page.active');
+                    const paragraphs = currentPage.querySelectorAll('p');
+                    if (paragraphs.length > 0) {
+                        const randomIndex = Math.floor(Math.random() * paragraphs.length);
+                        const paragraph = paragraphs[randomIndex];
+
+                        const originalHTML = paragraph.innerHTML;
+                        paragraph.innerHTML = originalHTML.replace(
+                            /(\w[^.!?]*[.!?])/g,
+                            '<span class="highlight">$1</span>'
+                        );
+
+                        setTimeout(() => {
+                            paragraph.innerHTML = originalHTML;
+                        }, 3000);
+                    }
+                }
+            }
+
+            getCurrentPageText() {
+                const currentPage = document.querySelector('.page.active');
+                return currentPage ? currentPage.innerText : '';
+            }
+        }
+
+        // Liquid Background
+        class LiquidBackground {
+            constructor() {
+                this.canvas = document.getElementById('liquidCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.blobs = [];
+                this.init();
+                this.animate();
+            }
+
+            init() {
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+
+                // Create initial blobs
+                for (let i = 0; i < 6; i++) {
+                    this.blobs.push({
+                        x: Math.random() * this.canvas.width,
+                        y: Math.random() * this.canvas.height,
+                        radius: 60 + Math.random() * 120,
+                        speedX: (Math.random() - 0.5) * 1.5,
+                        speedY: (Math.random() - 0.5) * 1.5,
+                        color: `rgba(255, 255, 255, ${0.03 + Math.random() * 0.07})`
+                    });
+                }
+            }
+
+            resizeCanvas() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+
+            animate() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Update and draw blobs
+                this.blobs.forEach(blob => {
+                    // Move blob
+                    blob.x += blob.speedX;
+                    blob.y += blob.speedY;
+
+                    // Bounce off edges
+                    if (blob.x < -blob.radius || blob.x > this.canvas.width + blob.radius) blob.speedX *= -1;
+                    if (blob.y < -blob.radius || blob.y > this.canvas.height + blob.radius) blob.speedY *= -1;
+
+                    // Draw blob with gradient
+                    const gradient = this.ctx.createRadialGradient(
+                        blob.x, blob.y, 0,
+                        blob.x, blob.y, blob.radius
+                    );
+                    gradient.addColorStop(0, blob.color);
+                    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+                    this.ctx.beginPath();
+                    this.ctx.arc(blob.x, blob.y, blob.radius, 0, Math.PI * 2);
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.fill();
+                });
+
+                requestAnimationFrame(() => this.animate());
+            }
+
+            reactToInteraction(x, y) {
+                this.blobs.forEach(blob => {
+                    const dx = blob.x - x;
+                    const dy = blob.y - y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 400) {
+                        // Push blob away from interaction point
+                        const force = 300 / distance;
+                        blob.speedX += (dx / distance) * force * 0.01;
+                        blob.speedY += (dy / distance) * force * 0.01;
+                    }
+                });
+            }
+        }
+
+        // Gesture Controller
+        class GestureController {
+            constructor(app) {
+                this.app = app;
+                this.hands = null;
+                this.camera = null;
+                this.gestureState = {
+                    lastSwipeTime: 0,
+                    swipeCooldown: 800
+                };
+                this.isTracking = false;
+            }
+
+            async startHandTracking() {
+                try {
+                    // Check if MediaPipe is available
+                    if (typeof Hands === 'undefined') {
+                        console.error('MediaPipe Hands not loaded. Using simulated gestures.');
+                        this.setupSimulatedGestures();
+                        return;
+                    }
+
+                    // Get webcam access
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: 640, height: 480 }
+                    });
+
+                    const videoElement = document.getElementById('webcam-video');
+                    videoElement.srcObject = stream;
+
+                    // Initialize MediaPipe Hands
+                    this.hands = new Hands({
+                        locateFile: (file) => {
+                            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                        }
+                    });
+
+                    this.hands.setOptions({
+                        maxNumHands: 1,
+                        modelComplexity: 1,
+                        minDetectionConfidence: 0.5,
+                        minTrackingConfidence: 0.5
+                    });
+
+                    this.hands.onResults(this.onHandResults.bind(this));
+
+                    // Start processing frames
+                    this.isTracking = true;
+                    this.processVideoFrame(videoElement);
+
+                } catch (error) {
+                    console.error('Error starting hand tracking:', error);
+                    this.setupSimulatedGestures();
+                }
+            }
+
+            async processVideoFrame(videoElement) {
+                if (!this.isTracking) return;
+
+                await this.hands.send({ image: videoElement });
+                requestAnimationFrame(() => this.processVideoFrame(videoElement));
+            }
+
+            onHandResults(results) {
+                if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+                    return;
+                }
+
+                const landmarks = results.multiHandLandmarks[0];
+                this.detectGestures(landmarks);
+            }
+
+            detectGestures(landmarks) {
+                // Get key points
+                const wrist = landmarks[0];
+                const indexTip = landmarks[8];
+                const thumbTip = landmarks[4];
+
+                // Calculate hand movement
+                const deltaX = indexTip.x - wrist.x;
+
+                // Detect swipe gestures
+                if (Math.abs(deltaX) > 0.15) {
+                    const now = Date.now();
+                    if (now - this.gestureState.lastSwipeTime > this.gestureState.swipeCooldown) {
+                        if (deltaX > 0) {
+                            this.triggerSwipeRight();
+                        } else {
+                            this.triggerSwipeLeft();
+                        }
+                        this.gestureState.lastSwipeTime = now;
+                    }
+                }
+
+                // Detect pinch gesture
+                const pinchDistance = Math.sqrt(
+                    Math.pow(thumbTip.x - indexTip.x, 2) +
+                    Math.pow(thumbTip.y - indexTip.y, 2)
+                );
+
+                if (pinchDistance < 0.05) {
+                    this.triggerPinch();
+                }
+            }
+
+            triggerSwipeLeft() {
+                this.app.showGestureFeedback('Swipe Left - Previous Page');
+                this.app.previousPage();
+                this.app.liquidBackground.reactToInteraction(100, window.innerHeight / 2);
+            }
+
+            triggerSwipeRight() {
+                this.app.showGestureFeedback('Swipe Right - Next Page');
+                this.app.nextPage();
+                this.app.liquidBackground.reactToInteraction(window.innerWidth - 100, window.innerHeight / 2);
+            }
+
+            triggerPinch() {
+                this.app.showGestureFeedback('Pinch - Highlight Text');
+                this.app.highlightText();
+                this.app.liquidBackground.reactToInteraction(window.innerWidth / 2, window.innerHeight / 2);
+            }
+
+            stopHandTracking() {
+                this.isTracking = false;
+                const videoElement = document.getElementById('webcam-video');
+                if (videoElement.srcObject) {
+                    videoElement.srcObject.getTracks().forEach(track => track.stop());
+                }
+            }
+
+            setupSimulatedGestures() {
+                // Fallback for when MediaPipe is not available
+                console.log('Setting up simulated gesture controls');
+
+                let touchStartX = 0;
+                let touchStartY = 0;
+
+                document.addEventListener('touchstart', (e) => {
+                    touchStartX = e.changedTouches[0].screenX;
+                    touchStartY = e.changedTouches[0].screenY;
+                });
+
+                document.addEventListener('touchend', (e) => {
+                    const touchEndX = e.changedTouches[0].screenX;
+                    const touchEndY = e.changedTouches[0].screenY;
+
+                    const deltaX = touchEndX - touchStartX;
+                    const deltaY = touchEndY - touchStartY;
+
+                    // Check if it's primarily a horizontal swipe
+                    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
+                        if (deltaX > 0) {
+                            this.triggerSwipeRight();
+                        } else {
+                            this.triggerSwipeLeft();
+                        }
+                    }
+
+                    // Check for tap (simulated pinch)
+                    if (Math.abs(deltaX) < 10 && Math.abs(deltaY) < 10) {
+                        this.triggerPinch();
+                    }
+                });
+
+                // Mouse gestures for desktop
+                let mouseDownX = 0;
+                let mouseDownY = 0;
+
+                document.addEventListener('mousedown', (e) => {
+                    mouseDownX = e.clientX;
+                    mouseDownY = e.clientY;
+                });
+
+                document.addEventListener('mouseup', (e) => {
+                    const mouseUpX = e.clientX;
+                    const mouseUpY = e.clientY;
+
+                    const deltaX = mouseUpX - mouseDownX;
+                    const deltaY = mouseUpY - mouseDownY;
+
+                    // Check if it's primarily a horizontal swipe
+                    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
+                        if (deltaX > 0) {
+                            this.triggerSwipeRight();
+                        } else {
+                            this.triggerSwipeLeft();
+                        }
+                    }
+
+                    // Check for click (simulated pinch)
+                    if (Math.abs(deltaX) < 5 && Math.abs(deltaY) < 5) {
+                        this.triggerPinch();
+                    }
+                });
+            }
+        }
+
+        // Voice Controller
+        class VoiceController {
+            constructor(app) {
+                this.app = app;
+                this.recognition = null;
+                this.isListening = false;
+                this.synthesis = window.speechSynthesis;
+                this.initSpeechRecognition();
+            }
+
+            initSpeechRecognition() {
+                // Check browser support
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+                if (!SpeechRecognition) {
+                    console.error('Speech recognition not supported in this browser');
+                    this.showUnsupportedMessage();
+                    return;
+                }
+
+                this.recognition = new SpeechRecognition();
+                this.recognition.continuous = true;
+                this.recognition.interimResults = true;
+                this.recognition.lang = 'en-US';
+
+                this.recognition.onstart = () => {
+                    this.isListening = true;
+                    this.updateVoiceStatus('Listening...');
+                };
+
+                this.recognition.onend = () => {
+                    this.isListening = false;
+                    this.updateVoiceStatus('Voice Control Ready');
+
+                    // Restart listening if still enabled
+                    if (this.app.voiceEnabled) {
+                        setTimeout(() => {
+                            if (this.app.voiceEnabled) {
+                                this.recognition.start();
+                            }
+                        }, 100);
+                    }
+                };
+
+                this.recognition.onresult = (event) => {
+                    let finalTranscript = '';
+
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        if (event.results[i].isFinal) {
+                            finalTranscript += event.results[i][0].transcript;
+                        }
+                    }
+
+                    if (finalTranscript) {
+                        this.processCommand(finalTranscript.trim().toLowerCase());
+                    }
+                };
+
+                this.recognition.onerror = (event) => {
+                    console.error('Speech recognition error:', event.error);
+                    this.updateVoiceStatus('Error: ' + event.error);
+                };
+            }
+
+            processCommand(command) {
+                console.log('Voice command:', command);
+                this.updateVoiceStatus(`Heard: "${command}"`);
+
+                // Navigation commands
+                if (command.includes('next page') || command.includes('next')) {
+                    this.app.nextPage();
+                    this.speak('Turning to next page');
+                }
+                else if (command.includes('previous page') || command.includes('previous') || command.includes('back')) {
+                    this.app.previousPage();
+                    this.speak('Going back one page');
+                }
+                else if (command.includes('go to page')) {
+                    const pageMatch = command.match(/go to page (\d+)/);
+                    if (pageMatch) {
+                        const page = parseInt(pageMatch[1]);
+                        if (page >= 1 && page <= this.app.totalPages) {
+                            this.app.currentPage = page - 1;
+                            this.app.nextPage();
+                            this.speak(`Going to page ${page}`);
+                        }
+                    }
+                }
+                else if (command.includes('start reading') || command.includes('read')) {
+                    this.startNarration();
+                }
+                else if (command.includes('stop reading') || command.includes('stop')) {
+                    this.stopNarration();
+                }
+                else if (command.includes('highlight') || command.includes('mark this')) {
+                    this.app.highlightText();
+                    this.speak('Text highlighted');
+                }
+                else if (command.includes('hello') || command.includes('hi')) {
+                    this.speak('Hello! How can I help you with your reading?');
+                }
+                else if (command.includes('help')) {
+                    this.speak('You can say: next page, previous page, start reading, stop reading, or highlight this.');
+                }
+            }
+
+            speak(text, emotion = 'neutral') {
+                if (!this.synthesis) return;
+
+                // Stop any current speech
+                this.synthesis.cancel();
+
+                const utterance = new SpeechSynthesisUtterance(text);
+
+                // Adjust voice based on emotion
+                switch (emotion) {
+                    case 'excited':
+                        utterance.rate = 1.1;
+                        utterance.pitch = 1.1;
+                        break;
+                    case 'sad':
+                        utterance.rate = 0.9;
+                        utterance.pitch = 0.9;
+                        break;
+                    default:
+                        utterance.rate = 1.0;
+                        utterance.pitch = 1.0;
+                }
+
+                // Get available voices
+                const voices = this.synthesis.getVoices();
+                if (voices.length > 0) {
+                    // Prefer a natural-sounding voice
+                    const preferredVoice = voices.find(voice =>
+                        voice.name.includes('Google') || voice.name.includes('Microsoft')
+                    ) || voices[0];
+
+                    utterance.voice = preferredVoice;
+                }
+
+                utterance.onstart = () => {
+                    this.updateVoiceStatus('Speaking...');
+                };
+
+                utterance.onend = () => {
+                    if (this.app.voiceEnabled) {
+                        this.updateVoiceStatus('Listening...');
+                    }
+                };
+
+                this.synthesis.speak(utterance);
+            }
+
+            startNarration() {
+                const currentText = this.app.bookManager.getCurrentPageText();
+                if (currentText) {
+                    this.speak(currentText, this.getEmotionFromContent(currentText));
+                }
+            }
+
+            stopNarration() {
+                this.synthesis.cancel();
+            }
+
+            getEmotionFromContent(text) {
+                // Simple emotion detection
+                const excitedWords = ['amazing', 'incredible', 'wonderful', 'exciting', 'innovative'];
+                const sadWords = ['sad', 'terrible', 'unfortunate', 'tragic', 'difficult'];
+
+                if (excitedWords.some(word => text.toLowerCase().includes(word))) {
+                    return 'excited';
+                } else if (sadWords.some(word => text.toLowerCase().includes(word))) {
+                    return 'sad';
+                }
+                return 'neutral';
+            }
+
+            startListening() {
+                if (this.recognition && !this.isListening) {
+                    this.recognition.start();
+                }
+            }
+
+            stopListening() {
+                if (this.recognition && this.isListening) {
+                    this.recognition.stop();
+                }
+                this.synthesis.cancel();
+            }
+
+            updateVoiceStatus(status) {
+                const voiceStatus = document.getElementById('voice-status');
+                if (voiceStatus) {
+                    voiceStatus.textContent = status;
+                }
+            }
+
+            showUnsupportedMessage() {
+                const message = document.createElement('div');
+                message.innerHTML = `
+                    <div style="
+                        position: fixed;
+                        top: 20px;
+                        left: 50%;
+                        transform: translateX(-50%);
+                        background: #ffeb3b;
+                        color: #333;
+                        padding: 15px;
+                        border-radius: 5px;
+                        text-align: center;
+                        z-index: 1000;
+                        box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+                    ">
+                        Voice control is not supported in your browser. 
+                        Try using Google Chrome for the best experience.
+                    </div>
+                `;
+                document.body.appendChild(message);
+
+                setTimeout(() => {
+                    message.remove();
+                }, 5000);
+            }
+        }
+
+        // Initialize the application when the page loads
+        document.addEventListener('DOMContentLoaded', function () {
+            window.liquidRead = new LiquidRead();
+        });
+    </script>
+    <!DOCTYPE html>
+    <html lang="en">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>LiquidRead - Interactive Book Reader</title>
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+
+            :root {
+                --primary: #667eea;
+                --secondary: #764ba2;
+                --accent: #f093fb;
+                --dark: #2d3748;
+                --light: #f7fafc;
+                --success: #48bb78;
+                --warning: #ed8936;
+                --danger: #f56565;
+            }
+
+            body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+                min-height: 100vh;
+                overflow: hidden;
+                color: var(--dark);
+            }
+
+            /* Animated Background */
+            .animated-bg {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                z-index: -2;
+                overflow: hidden;
+            }
+
+            .floating-shapes {
+                position: absolute;
+                width: 100%;
+                height: 100%;
+            }
+
+            .shape {
+                position: absolute;
+                opacity: 0.1;
+                border-radius: 50%;
+                background: var(--light);
+                animation: float 15s infinite ease-in-out;
+            }
+
+            .shape:nth-child(1) {
+                width: 80px;
+                height: 80px;
+                top: 20%;
+                left: 10%;
+                animation-delay: 0s;
+            }
+
+            .shape:nth-child(2) {
+                width: 120px;
+                height: 120px;
+                top: 60%;
+                left: 80%;
+                animation-delay: 2s;
+            }
+
+            .shape:nth-child(3) {
+                width: 60px;
+                height: 60px;
+                top: 80%;
+                left: 20%;
+                animation-delay: 4s;
+            }
+
+            .shape:nth-child(4) {
+                width: 100px;
+                height: 100px;
+                top: 30%;
+                left: 70%;
+                animation-delay: 6s;
+            }
+
+            @keyframes float {
+
+                0%,
+                100% {
+                    transform: translateY(0) rotate(0deg);
+                }
+
+                50% {
+                    transform: translateY(-20px) rotate(10deg);
+                }
+            }
+
+            /* Main Container */
+            .container {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                padding: 20px;
+            }
+
+            /* Header */
+            .header {
+                text-align: center;
+                margin-bottom: 30px;
+                width: 100%;
+            }
+
+            .logo {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 15px;
+                margin-bottom: 10px;
+            }
+
+            .logo-icon {
+                font-size: 2.5rem;
+                color: var(--light);
+                animation: pulse 2s infinite;
+            }
+
+            .logo-text {
+                font-size: 2.8rem;
+                font-weight: 700;
+                color: var(--light);
+                text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            }
+
+            .tagline {
+                font-size: 1.2rem;
+                color: rgba(255, 255, 255, 0.8);
+                margin-bottom: 20px;
+            }
+
+            /* Book Container */
+            .book-container {
+                perspective: 2000px;
+                width: 100%;
+                max-width: 1000px;
+                height: 600px;
+                margin: 0 auto 30px;
+                position: relative;
+            }
+
+            .book {
+                width: 100%;
+                height: 100%;
+                position: relative;
+                transform-style: preserve-3d;
+                transition: transform 0.8s cubic-bezier(0.645, 0.045, 0.355, 1);
+            }
+
+            .page {
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                background: white;
+                border-radius: 12px;
+                padding: 40px;
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.1);
+                backface-visibility: hidden;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                overflow: hidden;
+                transform-origin: left center;
+            }
+
+            .page-content {
+                height: 100%;
+                overflow-y: auto;
+                padding-right: 15px;
+            }
+
+            .page-content::-webkit-scrollbar {
+                width: 8px;
+            }
+
+            .page-content::-webkit-scrollbar-track {
+                background: #f1f1f1;
+                border-radius: 10px;
+            }
+
+            .page-content::-webkit-scrollbar-thumb {
+                background: var(--primary);
+                border-radius: 10px;
+            }
+
+            .page-content h2 {
+                color: var(--dark);
+                margin-bottom: 25px;
+                font-size: 2.2rem;
+                border-bottom: 3px solid var(--primary);
+                padding-bottom: 10px;
+                display: inline-block;
+            }
+
+            .page-content p {
+                font-size: 1.3rem;
+                line-height: 1.7;
+                color: #555;
+                margin-bottom: 20px;
+            }
+
+            .page-content .highlight {
+                background: linear-gradient(120deg, #fff3cd 0%, #ffeaa7 100%);
+                transition: all 0.3s ease;
+                padding: 2px 6px;
+                border-radius: 4px;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            }
+
+            .page-number {
+                position: absolute;
+                bottom: 20px;
+                right: 30px;
+                font-size: 1rem;
+                color: #888;
+            }
+
+            /* Control Panel */
+            .control-panel {
+                display: flex;
+                justify-content: center;
+                gap: 15px;
+                margin: 20px 0;
+                flex-wrap: wrap;
+            }
+
+            .control-btn {
+                padding: 16px 28px;
+                background: rgba(255, 255, 255, 0.15);
+                backdrop-filter: blur(15px);
+                -webkit-backdrop-filter: blur(15px);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                border-radius: 50px;
+                color: white;
+                font-size: 1.1rem;
+                font-weight: 600;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .control-btn:hover {
+                background: rgba(255, 255, 255, 0.25);
+                transform: translateY(-5px);
+                box-shadow: 0 15px 30px rgba(0, 0, 0, 0.15);
+            }
+
+            .control-btn:active {
+                transform: translateY(-2px);
+            }
+
+            .control-btn:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+                transform: none;
+            }
+
+            .control-btn.active {
+                background: rgba(255, 255, 255, 0.3);
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5);
+            }
+
+            /* Progress Indicator */
+            .progress-container {
+                width: 100%;
+                max-width: 600px;
+                margin: 20px auto;
+            }
+
+            .progress-info {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 10px;
+                color: white;
+                font-weight: 500;
+            }
+
+            .progress-bar {
+                width: 100%;
+                height: 12px;
+                background: rgba(255, 255, 255, 0.2);
+                border-radius: 10px;
+                overflow: hidden;
+                box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+            }
+
+            .progress-fill {
+                height: 100%;
+                background: linear-gradient(90deg, var(--accent), var(--primary));
+                border-radius: 10px;
+                transition: width 0.5s ease;
+                position: relative;
+                overflow: hidden;
+            }
+
+            .progress-fill::after {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                right: 0;
+                background-image: linear-gradient(-45deg,
+                        rgba(255, 255, 255, 0.2) 25%,
+                        transparent 25%,
+                        transparent 50%,
+                        rgba(255, 255, 255, 0.2) 50%,
+                        rgba(255, 255, 255, 0.2) 75%,
+                        transparent 75%,
+                        transparent);
+                background-size: 20px 20px;
+                animation: move 1s linear infinite;
+            }
+
+            @keyframes move {
+                0% {
+                    background-position: 0 0;
+                }
+
+                100% {
+                    background-position: 20px 0;
+                }
+            }
+
+            /* Gesture Feedback */
+            .gesture-feedback {
+                position: fixed;
+                top: 30px;
+                right: 30px;
+                background: rgba(255, 255, 255, 0.95);
+                padding: 20px 25px;
+                border-radius: 15px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+                display: none;
+                z-index: 100;
+                backdrop-filter: blur(10px);
+                border-left: 5px solid var(--primary);
+                transform: translateX(100%);
+                transition: transform 0.4s ease;
+            }
+
+            .gesture-feedback.show {
+                display: block;
+                transform: translateX(0);
+                animation: slideInRight 0.4s ease;
+            }
+
+            @keyframes slideInRight {
+                from {
+                    transform: translateX(100%);
+                    opacity: 0;
+                }
+
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+
+            .gesture-icon {
+                font-size: 1.8rem;
+                margin-right: 15px;
+                color: var(--primary);
+            }
+
+            .gesture-content {
+                display: flex;
+                align-items: center;
+            }
+
+            /* Voice Control Indicator */
+            .voice-indicator {
+                position: fixed;
+                bottom: 30px;
+                left: 30px;
+                background: rgba(52, 152, 219, 0.9);
+                color: white;
+                padding: 16px 24px;
+                border-radius: 50px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                z-index: 100;
+                box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+                backdrop-filter: blur(10px);
+                transition: all 0.3s ease;
+            }
+
+            .voice-indicator.listening {
+                background: rgba(231, 76, 60, 0.9);
+                animation: pulse 1.5s infinite;
+            }
+
+            .voice-icon {
+                font-size: 1.5rem;
+            }
+
+            /* Webcam Feed */
+            .webcam-container {
+                position: fixed;
+                bottom: 30px;
+                right: 30px;
+                width: 220px;
+                height: 165px;
+                border-radius: 15px;
+                overflow: hidden;
+                box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+                z-index: 100;
+                transform: scale(0.9);
+                transition: all 0.3s ease;
+                border: 2px solid rgba(255, 255, 255, 0.3);
+            }
+
+            .webcam-container:hover {
+                transform: scale(1);
+            }
+
+            .webcam-container video {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+
+            .webcam-overlay {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0, 0, 0, 0.3);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: white;
+                font-weight: 600;
+            }
+
+            /* Interactive Elements */
+            .interactive-elements {
+                position: fixed;
+                top: 50%;
+                right: 30px;
+                transform: translateY(-50%);
+                display: flex;
+                flex-direction: column;
+                gap: 15px;
+                z-index: 90;
+            }
+
+            .floating-action {
+                width: 60px;
+                height: 60px;
+                border-radius: 50%;
+                background: rgba(255, 255, 255, 0.2);
+                backdrop-filter: blur(10px);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: white;
+                font-size: 1.5rem;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            }
+
+            .floating-action:hover {
+                transform: scale(1.1);
+                background: rgba(255, 255, 255, 0.3);
+            }
+
+            /* Settings Panel */
+            .settings-panel {
+                position: fixed;
+                top: 50%;
+                left: 30px;
+                transform: translateY(-50%);
+                background: rgba(255, 255, 255, 0.95);
+                backdrop-filter: blur(15px);
+                border-radius: 20px;
+                padding: 25px;
+                box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+                z-index: 100;
+                width: 280px;
+                display: none;
+            }
+
+            .settings-panel.show {
+                display: block;
+                animation: fadeIn 0.4s ease;
+            }
+
+            .settings-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 20px;
+                padding-bottom: 15px;
+                border-bottom: 1px solid #eee;
+            }
+
+            .settings-title {
+                font-size: 1.4rem;
+                font-weight: 700;
+                color: var(--dark);
+            }
+
+            .close-settings {
+                background: none;
+                border: none;
+                font-size: 1.5rem;
+                cursor: pointer;
+                color: #888;
+                transition: color 0.3s ease;
+            }
+
+            .close-settings:hover {
+                color: var(--danger);
+            }
+
+            .setting-group {
+                margin-bottom: 20px;
+            }
+
+            .setting-label {
+                display: block;
+                margin-bottom: 8px;
+                font-weight: 600;
+                color: var(--dark);
+            }
+
+            .slider {
+                width: 100%;
+                height: 8px;
+                border-radius: 5px;
+                background: #e2e8f0;
+                outline: none;
+                -webkit-appearance: none;
+            }
+
+            .slider::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: var(--primary);
+                cursor: pointer;
+                transition: all 0.3s ease;
+            }
+
+            .slider::-webkit-slider-thumb:hover {
+                transform: scale(1.2);
+            }
+
+            .toggle-switch {
+                position: relative;
+                display: inline-block;
+                width: 50px;
+                height: 24px;
+            }
+
+            .toggle-switch input {
+                opacity: 0;
+                width: 0;
+                height: 0;
+            }
+
+            .toggle-slider {
+                position: absolute;
+                cursor: pointer;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background-color: #ccc;
+                transition: .4s;
+                border-radius: 24px;
+            }
+
+            .toggle-slider:before {
+                position: absolute;
+                content: "";
+                height: 16px;
+                width: 16px;
+                left: 4px;
+                bottom: 4px;
+                background-color: white;
+                transition: .4s;
+                border-radius: 50%;
+            }
+
+            input:checked+.toggle-slider {
+                background-color: var(--primary);
+            }
+
+            input:checked+.toggle-slider:before {
+                transform: translateX(26px);
+            }
+
+            /* Animations */
+            @keyframes pulse {
+                0% {
+                    transform: scale(1);
+                }
+
+                50% {
+                    transform: scale(1.05);
+                }
+
+                100% {
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes fadeIn {
+                from {
+                    opacity: 0;
+                }
+
+                to {
+                    opacity: 1;
+                }
+            }
+
+            /* Responsive Design */
+            @media (max-width: 1024px) {
+                .book-container {
+                    height: 500px;
+                }
+
+                .interactive-elements,
+                .settings-panel {
+                    display: none;
+                }
+            }
+
+            @media (max-width: 768px) {
+                .book-container {
+                    height: 450px;
+                }
+
+                .page {
+                    padding: 25px;
+                }
+
+                .page-content h2 {
+                    font-size: 1.8rem;
+                }
+
+                .page-content p {
+                    font-size: 1.1rem;
+                }
+
+                .control-btn {
+                    padding: 14px 22px;
+                    font-size: 1rem;
+                }
+
+                .webcam-container {
+                    width: 180px;
+                    height: 135px;
+                }
+            }
+
+            @media (max-width: 480px) {
+                .book-container {
+                    height: 400px;
+                }
+
+                .page {
+                    padding: 20px;
+                }
+
+                .page-content h2 {
+                    font-size: 1.5rem;
+                }
+
+                .page-content p {
+                    font-size: 1rem;
+                }
+
+                .control-panel {
+                    gap: 10px;
+                }
+
+                .control-btn {
+                    padding: 12px 18px;
+                    font-size: 0.9rem;
+                }
+
+                .logo-text {
+                    font-size: 2rem;
+                }
+
+                .webcam-container {
+                    width: 150px;
+                    height: 112px;
+                    bottom: 20px;
+                    right: 20px;
+                }
+
+                .voice-indicator {
+                    bottom: 20px;
+                    left: 20px;
+                }
+            }
+
+            /* Accessibility */
+            @media (prefers-reduced-motion: reduce) {
+                * {
+                    animation-duration: 0.01ms !important;
+                    transition-duration: 0.01ms !important;
+                }
+            }
+        </style>
+    </head>
+
+    <body>
+        <!-- Animated Background -->
+        <div class="animated-bg">
+            <div class="floating-shapes">
+                <div class="shape"></div>
+                <div class="shape"></div>
+                <div class="shape"></div>
+                <div class="shape"></div>
+            </div>
+        </div>
+
+        <!-- Main Container -->
+        <div class="container">
+            <!-- Header -->
+            <div class="header">
+                <div class="logo">
+                    <div class="logo-icon"><i class="fas fa-book-open"></i></div>
+                    <h1 class="logo-text">LiquidRead</h1>
+                </div>
+                <p class="tagline">Immerse yourself in the future of reading</p>
+            </div>
+
+            <!-- Book Container -->
+            <div class="book-container">
+                <div class="book">
+                    <!-- Page 1 -->
+                    <div class="page active" id="page-1">
+                        <div class="page-content">
+                            <h2>Welcome to LiquidRead</h2>
+                            <p>LiquidRead transforms reading into an immersive, interactive experience. With
+                                cutting-edge technology and beautiful design, we're redefining how you engage with
+                                written content.</p>
+                            <p>Navigate through pages with simple gestures, control the book with your voice, or use
+                                traditional controls - the choice is yours.</p>
+                            <p>This innovative approach makes reading more accessible, engaging, and enjoyable for
+                                everyone.</p>
+                        </div>
+                        <div class="page-number">1</div>
+                    </div>
+
+                    <!-- Page 2 -->
+                    <div class="page" id="page-2">
+                        <div class="page-content">
+                            <h2>The Future of Reading</h2>
+                            <p>Reading is evolving beyond static pages. LiquidRead brings together the latest
+                                advancements to create a truly dynamic experience:</p>
+                            <p>• <strong class="highlight">Gesture Control</strong>: Navigate with intuitive hand
+                                movements</p>
+                            <p>• <strong class="highlight">Voice Commands</strong>: Control the book with natural speech
+                            </p>
+                            <p>• <strong class="highlight">3D Animations</strong>: Enjoy fluid, realistic page
+                                transitions</p>
+                            <p>• <strong class="highlight">Adaptive UI</strong>: Interface that responds to your
+                                interactions</p>
+                            <p>This is just the beginning of how technology will transform how we consume and interact
+                                with written content.</p>
+                        </div>
+                        <div class="page-number">2</div>
+                    </div>
+
+                    <!-- Page 3 -->
+                    <div class="page" id="page-3">
+                        <div class="page-content">
+                            <h2>Getting Started</h2>
+                            <p>To get the most out of LiquidRead, follow these simple steps:</p>
+                            <p>1. <strong>Enable your camera</strong> for gesture controls when prompted</p>
+                            <p>2. <strong>Allow microphone access</strong> for voice commands</p>
+                            <p>3. <strong>Try basic gestures</strong>:
+                                <br>- Swipe right → Next page
+                                <br>- Swipe left → Previous page
+                                <br>- Pinch → Highlight text
+                            </p>
+                            <p>4. <strong>Use voice commands</strong> like:
+                                <br>- "Next page"
+                                <br>- "Previous page"
+                                <br>- "Start reading"
+                                <br>- "Stop reading"
+                                <br>- "Highlight this"
+                            </p>
+                        </div>
+                        <div class="page-number">3</div>
+                    </div>
+
+                    <!-- Page 4 -->
+                    <div class="page" id="page-4">
+                        <div class="page-content">
+                            <h2>The Technology Behind LiquidRead</h2>
+                            <p>LiquidRead is built using modern web technologies that work together to create a seamless
+                                experience:</p>
+                            <p>• <strong class="highlight">Three.js</strong>: Powers the 3D book animations and effects
+                            </p>
+                            <p>• <strong class="highlight">MediaPipe</strong>: Google's framework for hand tracking and
+                                gesture recognition</p>
+                            <p>• <strong class="highlight">Web Speech API</strong>: Enables voice recognition and
+                                synthesis</p>
+                            <p>• <strong class="highlight">GSAP</strong>: Creates smooth, performant animations</p>
+                            <p>• <strong class="highlight">Canvas API</strong>: Renders the dynamic liquid background
+                            </p>
+                            <p>All these technologies work in harmony within your web browser, requiring no additional
+                                software or plugins.</p>
+                        </div>
+                        <div class="page-number">4</div>
+                    </div>
+
+                    <!-- Page 5 -->
+                    <div class="page" id="page-5">
+                        <div class="page-content">
+                            <h2>Accessibility Features</h2>
+                            <p>LiquidRead is designed with accessibility at its core, ensuring that everyone can enjoy
+                                the reading experience:</p>
+                            <p>• <strong class="highlight">Multiple input methods</strong>: Use mouse, keyboard, touch,
+                                gestures, or voice</p>
+                            <p>• <strong class="highlight">Screen reader compatible</strong>: Works with assistive
+                                technologies</p>
+                            <p>• <strong class="highlight">High contrast mode</strong>: Automatic detection of user
+                                preferences</p>
+                            <p>• <strong class="highlight">Reduced motion support</strong>: Respects user motion
+                                sensitivity settings</p>
+                            <p>• <strong class="highlight">Keyboard navigation</strong>: Full functionality without a
+                                mouse</p>
+                            <p>We believe that innovative technology should be accessible to everyone, regardless of
+                                ability or preferred interaction method.</p>
+                        </div>
+                        <div class="page-number">5</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress Indicator -->
+            <div class="progress-container">
+                <div class="progress-info">
+                    <span>Reading Progress</span>
+                    <span id="progress-text">Page 1 of 5</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+            </div>
+
+            <!-- Control Panel -->
+            <div class="control-panel">
+                <button class="control-btn prev-btn">
+                    <i class="fas fa-arrow-left"></i>
+                    Previous
+                </button>
+
+                <button class="control-btn voice-toggle">
+                    <i class="fas fa-microphone"></i>
+                    Voice Control
+                </button>
+
+                <button class="control-btn gesture-toggle">
+                    <i class="fas fa-hand-point-up"></i>
+                    Gesture Control
+                </button>
+
+                <button class="control-btn highlight-btn">
+                    <i class="fas fa-highlighter"></i>
+                    Highlight
+                </button>
+
+                <button class="control-btn next-btn">
+                    Next
+                    <i class="fas fa-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Gesture Feedback -->
+        <div class="gesture-feedback" id="gesture-feedback">
+            <div class="gesture-content">
+                <div class="gesture-icon"><i class="fas fa-hand-rock" id="gesture-icon"></i></div>
+                <div>
+                    <div class="gesture-type" id="gesture-type">Swipe Right</div>
+                    <div class="gesture-action" id="gesture-action">Next Page</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Voice Control Indicator -->
+        <div class="voice-indicator" id="voice-indicator">
+            <div class="voice-icon"><i class="fas fa-microphone"></i></div>
+            <div class="voice-status" id="voice-status">Voice Control Ready</div>
+        </div>
+
+        <!-- Webcam Feed -->
+        <div class="webcam-container" id="webcam-container" style="display: none;">
+            <video id="webcam-video" autoplay></video>
+            <div class="webcam-overlay">
+                <i class="fas fa-hand-point-up"></i>
+            </div>
+        </div>
+
+        <!-- Interactive Elements -->
+        <div class="interactive-elements">
+            <div class="floating-action" id="settings-btn">
+                <i class="fas fa-cog"></i>
+            </div>
+            <div class="floating-action" id="theme-btn">
+                <i class="fas fa-palette"></i>
+            </div>
+            <div class="floating-action" id="bookmark-btn">
+                <i class="fas fa-bookmark"></i>
+            </div>
+            <div class="floating-action" id="help-btn">
+                <i class="fas fa-question"></i>
+            </div>
+        </div>
+
+        <!-- Settings Panel -->
+        <div class="settings-panel" id="settings-panel">
+            <div class="settings-header">
+                <h2 class="settings-title">Settings</h2>
+                <button class="close-settings" id="close-settings">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="setting-group">
+                <label class="setting-label">Animation Speed</label>
+                <input type="range" min="0.5" max="2" step="0.1" value="1" class="slider" id="animation-speed">
+            </div>
+
+            <div class="setting-group">
+                <label class="setting-label">Font Size</label>
+                <input type="range" min="0.8" max="1.5" step="0.1" value="1" class="slider" id="font-size">
+            </div>
+
+            <div class="setting-group">
+                <label class="setting-label">Voice Feedback</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="voice-feedback" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-group">
+                <label class="setting-label">Gesture Sounds</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="gesture-sounds" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div class="setting-group">
+                <label class="setting-label">Auto-Read</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="auto-read">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <script>
+            // Main Application
+            class LiquidRead {
+                constructor() {
+                    this.currentPage = 1;
+                    this.totalPages = 5;
+                    this.isAnimating = false;
+                    this.gestureEnabled = false;
+                    this.voiceEnabled = false;
+                    this.animationSpeed = 1;
+
+                    // Initialize components
+                    this.bookManager = new BookManager(this);
+                    this.gestureController = new GestureController(this);
+                    this.voiceController = new VoiceController(this);
+                    this.uiManager = new UIManager(this);
+
+                    this.init();
+                }
+
+                init() {
+                    this.setupEventListeners();
+                    this.updateProgress();
+                    console.log('LiquidRead initialized successfully!');
+                }
+
+                setupEventListeners() {
+                    // Navigation buttons
+                    document.querySelector('.prev-btn').addEventListener('click', () => this.previousPage());
+                    document.querySelector('.next-btn').addEventListener('click', () => this.nextPage());
+
+                    // Toggle buttons
+                    document.querySelector('.voice-toggle').addEventListener('click', () => this.toggleVoiceControl());
+                    document.querySelector('.gesture-toggle').addEventListener('click', () => this.toggleGestureControl());
+                    document.querySelector('.highlight-btn').addEventListener('click', () => this.highlightText());
+
+                    // Keyboard navigation
+                    document.addEventListener('keydown', (e) => {
+                        if (e.key === 'ArrowRight') this.nextPage();
+                        if (e.key === 'ArrowLeft') this.previousPage();
+                        if (e.key === 'h' || e.key === 'H') this.highlightText();
+                        if (e.key === 'Escape') this.uiManager.hideSettings();
+                    });
+                }
+
+                nextPage() {
+                    if (this.isAnimating || this.currentPage >= this.totalPages) return;
+
+                    this.isAnimating = true;
+                    this.currentPage++;
+                    this.bookManager.showPage(this.currentPage);
+                    this.updateProgress();
+
+                    setTimeout(() => {
+                        this.isAnimating = false;
+                    }, 600 / this.animationSpeed);
+                }
+
+                previousPage() {
+                    if (this.isAnimating || this.currentPage <= 1) return;
+
+                    this.isAnimating = true;
+                    this.currentPage--;
+                    this.bookManager.showPage(this.currentPage);
+                    this.updateProgress();
+
+                    setTimeout(() => {
+                        this.isAnimating = false;
+                    }, 600 / this.animationSpeed);
+                }
+
+                updateProgress() {
+                    const progressFill = document.getElementById('progress-fill');
+                    const progressText = document.getElementById('progress-text');
+                    const progress = (this.currentPage / this.totalPages) * 100;
+
+                    if (progressFill) {
+                        progressFill.style.width = `${progress}%`;
+                    }
+                    if (progressText) {
+                        progressText.textContent = `Page ${this.currentPage} of ${this.totalPages}`;
+                    }
+                }
+
+                toggleVoiceControl() {
+                    this.voiceEnabled = !this.voiceEnabled;
+                    const voiceBtn = document.querySelector('.voice-toggle');
+
+                    if (this.voiceEnabled) {
+                        this.voiceController.startListening();
+                        voiceBtn.classList.add('active');
+                        voiceBtn.innerHTML = '<i class="fas fa-microphone-slash"></i> Stop Voice';
+                    } else {
+                        this.voiceController.stopListening();
+                        voiceBtn.classList.remove('active');
+                        voiceBtn.innerHTML = '<i class="fas fa-microphone"></i> Voice Control';
+                    }
+                }
+
+                toggleGestureControl() {
+                    this.gestureEnabled = !this.gestureEnabled;
+                    const gestureBtn = document.querySelector('.gesture-toggle');
+                    const webcamContainer = document.getElementById('webcam-container');
+
+                    if (this.gestureEnabled) {
+                        this.gestureController.startHandTracking();
+                        gestureBtn.classList.add('active');
+                        gestureBtn.innerHTML = '<i class="fas fa-hand-paper"></i> Stop Gestures';
+                        webcamContainer.style.display = 'block';
+                    } else {
+                        this.gestureController.stopHandTracking();
+                        gestureBtn.classList.remove('active');
+                        gestureBtn.innerHTML = '<i class="fas fa-hand-point-up"></i> Gesture Control';
+                        webcamContainer.style.display = 'none';
+                    }
+                }
+
+                highlightText() {
+                    this.bookManager.highlightCurrentSentence();
+                }
+
+                showGestureFeedback(gestureType, gestureAction, icon) {
+                    this.uiManager.showGestureFeedback(gestureType, gestureAction, icon);
+                }
+
+                setAnimationSpeed(speed) {
+                    this.animationSpeed = speed;
+                }
+            }
+
+            // Book Manager
+            class BookManager {
+                constructor(app) {
+                    this.app = app;
+                }
+
+                showPage(pageNumber) {
+                    // Hide all pages
+                    document.querySelectorAll('.page').forEach(page => {
+                        page.classList.remove('active');
+                    });
+
+                    // Show current page with animation
+                    const currentPageElem = document.getElementById(`page-${pageNumber}`);
+                    if (currentPageElem) {
+                        currentPageElem.classList.add('active');
+
+                        // Add entrance animation
+                        const direction = pageNumber > this.app.currentPage ? 1 : -1;
+
+                        // Use GSAP for smooth animation if available, otherwise use CSS
+                        if (typeof gsap !== 'undefined') {
+                            gsap.fromTo(currentPageElem,
+                                { opacity: 0, x: direction * 50, rotationY: direction * 10 },
+                                { opacity: 1, x: 0, rotationY: 0, duration: 0.6 / this.app.animationSpeed, ease: "power2.out" }
+                            );
+                        } else {
+                            // Fallback animation
+                            currentPageElem.style.transform = `translateX(${direction * 50}px) rotateY(${direction * 10}deg)`;
+                            currentPageElem.style.opacity = '0';
+
+                            setTimeout(() => {
+                                currentPageElem.style.transform = 'translateX(0) rotateY(0)';
+                                currentPageElem.style.opacity = '1';
+                            }, 10);
+                        }
+                    }
+                }
+
+                highlightCurrentSentence() {
+                    const selection = window.getSelection();
+                    if (selection.toString().length > 0) {
+                        const range = selection.getRangeAt(0);
+                        const span = document.createElement('span');
+                        span.className = 'highlight';
+
+                        range.surroundContents(span);
+                        selection.removeAllRanges();
+
+                        // Remove highlight after 3 seconds
+                        setTimeout(() => {
+                            if (span.parentNode) {
+                                span.outerHTML = span.innerHTML;
+                            }
+                        }, 3000);
+                    } else {
+                        // If no text selected, highlight a random paragraph
+                        const currentPage = document.querySelector('.page.active');
+                        const paragraphs = currentPage.querySelectorAll('p');
+                        if (paragraphs.length > 0) {
+                            const randomIndex = Math.floor(Math.random() * paragraphs.length);
+                            const paragraph = paragraphs[randomIndex];
+
+                            const originalHTML = paragraph.innerHTML;
+                            paragraph.innerHTML = originalHTML.replace(
+                                /(\w[^.!?]*[.!?])/g,
+                                '<span class="highlight">$1</span>'
+                            );
+
+                            setTimeout(() => {
+                                paragraph.innerHTML = originalHTML;
+                            }, 3000);
+                        }
+                    }
+                }
+
+                getCurrentPageText() {
+                    const currentPage = document.querySelector('.page.active');
+                    return currentPage ? currentPage.innerText : '';
+                }
+            }
+
+            // Gesture Controller
+            class GestureController {
+                constructor(app) {
+                    this.app = app;
+                    this.isTracking = false;
+                }
+
+                async startHandTracking() {
+                    try {
+                        // Get webcam access
+                        const stream = await navigator.mediaDevices.getUserMedia({
+                            video: { width: 640, height: 480 }
+                        });
+
+                        const videoElement = document.getElementById('webcam-video');
+                        videoElement.srcObject = stream;
+
+                        // In a real implementation, we would initialize MediaPipe here
+                        // For this demo, we'll use simulated gestures
+                        this.setupSimulatedGestures();
+
+                    } catch (error) {
+                        console.error('Error starting hand tracking:', error);
+                        this.setupSimulatedGestures();
+                    }
+                }
+
+                setupSimulatedGestures() {
+                    // Fallback for when MediaPipe is not available
+                    console.log('Setting up simulated gesture controls');
+
+                    let touchStartX = 0;
+                    let touchStartY = 0;
+
+                    document.addEventListener('touchstart', (e) => {
+                        touchStartX = e.changedTouches[0].screenX;
+                        touchStartY = e.changedTouches[0].screenY;
+                    });
+
+                    document.addEventListener('touchend', (e) => {
+                        const touchEndX = e.changedTouches[0].screenX;
+                        const touchEndY = e.changedTouches[0].screenY;
+
+                        const deltaX = touchEndX - touchStartX;
+                        const deltaY = touchEndY - touchStartY;
+
+                        // Check if it's primarily a horizontal swipe
+                        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
+                            if (deltaX > 0) {
+                                this.triggerSwipeRight();
+                            } else {
+                                this.triggerSwipeLeft();
+                            }
+                        }
+
+                        // Check for tap (simulated pinch)
+                        if (Math.abs(deltaX) < 10 && Math.abs(deltaY) < 10) {
+                            this.triggerPinch();
+                        }
+                    });
+
+                    // Mouse gestures for desktop
+                    let mouseDownX = 0;
+                    let mouseDownY = 0;
+                    let mouseDownTime = 0;
+
+                    document.addEventListener('mousedown', (e) => {
+                        mouseDownX = e.clientX;
+                        mouseDownY = e.clientY;
+                        mouseDownTime = Date.now();
+                    });
+
+                    document.addEventListener('mouseup', (e) => {
+                        const mouseUpX = e.clientX;
+                        const mouseUpY = e.clientY;
+                        const mouseUpTime = Date.now();
+
+                        const deltaX = mouseUpX - mouseDownX;
+                        const deltaY = mouseUpY - mouseDownY;
+                        const deltaTime = mouseUpTime - mouseDownTime;
+
+                        // Check if it's primarily a horizontal swipe
+                        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50 && deltaTime < 300) {
+                            if (deltaX > 0) {
+                                this.triggerSwipeRight();
+                            } else {
+                                this.triggerSwipeLeft();
+                            }
+                        }
+
+                        // Check for click (simulated pinch)
+                        if (Math.abs(deltaX) < 5 && Math.abs(deltaY) < 5 && deltaTime < 300) {
+                            this.triggerPinch();
+                        }
+                    });
+                }
+
+                triggerSwipeLeft() {
+                    this.app.showGestureFeedback('Swipe Left', 'Previous Page', 'fas fa-arrow-left');
+                    this.app.previousPage();
+                }
+
+                triggerSwipeRight() {
+                    this.app.showGestureFeedback('Swipe Right', 'Next Page', 'fas fa-arrow-right');
+                    this.app.nextPage();
+                }
+
+                triggerPinch() {
+                    this.app.showGestureFeedback('Pinch', 'Highlight Text', 'fas fa-highlighter');
+                    this.app.highlightText();
+                }
+
+                stopHandTracking() {
+                    this.isTracking = false;
+                    const videoElement = document.getElementById('webcam-video');
+                    if (videoElement.srcObject) {
+                        videoElement.srcObject.getTracks().forEach(track => track.stop());
+                    }
+                }
+            }
+
+            // Voice Controller
+            class VoiceController {
+                constructor(app) {
+                    this.app = app;
+                    this.recognition = null;
+                    this.isListening = false;
+                    this.synthesis = window.speechSynthesis;
+                    this.initSpeechRecognition();
+                }
+
+                initSpeechRecognition() {
+                    // Check browser support
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+                    if (!SpeechRecognition) {
+                        console.error('Speech recognition not supported in this browser');
+                        this.showUnsupportedMessage();
+                        return;
+                    }
+
+                    this.recognition = new SpeechRecognition();
+                    this.recognition.continuous = true;
+                    this.recognition.interimResults = true;
+                    this.recognition.lang = 'en-US';
+
+                    this.recognition.onstart = () => {
+                        this.isListening = true;
+                        this.updateVoiceStatus('Listening...');
+                        document.getElementById('voice-indicator').classList.add('listening');
+                    };
+
+                    this.recognition.onend = () => {
+                        this.isListening = false;
+                        this.updateVoiceStatus('Voice Control Ready');
+                        document.getElementById('voice-indicator').classList.remove('listening');
+
+                        // Restart listening if still enabled
+                        if (this.app.voiceEnabled) {
+                            setTimeout(() => {
+                                if (this.app.voiceEnabled) {
+                                    this.recognition.start();
+                                }
+                            }, 100);
+                        }
+                    };
+
+                    this.recognition.onresult = (event) => {
+                        let finalTranscript = '';
+
+                        for (let i = event.resultIndex; i < event.results.length; i++) {
+                            if (event.results[i].isFinal) {
+                                finalTranscript += event.results[i][0].transcript;
+                            }
+                        }
+
+                        if (finalTranscript) {
+                            this.processCommand(finalTranscript.trim().toLowerCase());
+                        }
+                    };
+
+                    this.recognition.onerror = (event) => {
+                        console.error('Speech recognition error:', event.error);
+                        this.updateVoiceStatus('Error: ' + event.error);
+                        document.getElementById('voice-indicator').classList.remove('listening');
+                    };
+                }
+
+                processCommand(command) {
+                    console.log('Voice command:', command);
+                    this.updateVoiceStatus(`Heard: "${command}"`);
+
+                    // Navigation commands
+                    if (command.includes('next page') || command.includes('next')) {
+                        this.app.nextPage();
+                        this.speak('Turning to next page');
+                    }
+                    else if (command.includes('previous page') || command.includes('previous') || command.includes('back')) {
+                        this.app.previousPage();
+                        this.speak('Going back one page');
+                    }
+                    else if (command.includes('go to page')) {
+                        const pageMatch = command.match(/go to page (\d+)/);
+                        if (pageMatch) {
+                            const page = parseInt(pageMatch[1]);
+                            if (page >= 1 && page <= this.app.totalPages) {
+                                this.app.currentPage = page - 1;
+                                this.app.nextPage();
+                                this.speak(`Going to page ${page}`);
+                            }
+                        }
+                    }
+                    else if (command.includes('start reading') || command.includes('read')) {
+                        this.startNarration();
+                    }
+                    else if (command.includes('stop reading') || command.includes('stop')) {
+                        this.stopNarration();
+                    }
+                    else if (command.includes('highlight') || command.includes('mark this')) {
+                        this.app.highlightText();
+                        this.speak('Text highlighted');
+                    }
+                    else if (command.includes('hello') || command.includes('hi')) {
+                        this.speak('Hello! How can I help you with your reading?');
+                    }
+                    else if (command.includes('help')) {
+                        this.speak('You can say: next page, previous page, start reading, stop reading, or highlight this.');
+                    }
+                }
+
+                speak(text, emotion = 'neutral') {
+                    if (!this.synthesis) return;
+
+                    // Stop any current speech
+                    this.synthesis.cancel();
+
+                    const utterance = new SpeechSynthesisUtterance(text);
+
+                    // Adjust voice based on emotion
+                    switch (emotion) {
+                        case 'excited':
+                            utterance.rate = 1.1;
+                            utterance.pitch = 1.1;
+                            break;
+                        case 'sad':
+                            utterance.rate = 0.9;
+                            utterance.pitch = 0.9;
+                            break;
+                        default:
+                            utterance.rate = 1.0;
+                            utterance.pitch = 1.0;
+                    }
+
+                    // Get available voices
+                    const voices = this.synthesis.getVoices();
+                    if (voices.length > 0) {
+                        // Prefer a natural-sounding voice
+                        const preferredVoice = voices.find(voice =>
+                            voice.name.includes('Google') || voice.name.includes('Microsoft')
+                        ) || voices[0];
+
+                        utterance.voice = preferredVoice;
+                    }
+
+                    utterance.onstart = () => {
+                        this.updateVoiceStatus('Speaking...');
+                    };
+
+                    utterance.onend = () => {
+                        if (this.app.voiceEnabled) {
+                            this.updateVoiceStatus('Listening...');
+                        }
+                    };
+
+                    this.synthesis.speak(utterance);
+                }
+
+                startNarration() {
+                    const currentText = this.app.bookManager.getCurrentPageText();
+                    if (currentText) {
+                        this.speak(currentText, this.getEmotionFromContent(currentText));
+                    }
+                }
+
+                stopNarration() {
+                    this.synthesis.cancel();
+                }
+
+                getEmotionFromContent(text) {
+                    // Simple emotion detection
+                    const excitedWords = ['amazing', 'incredible', 'wonderful', 'exciting', 'innovative'];
+                    const sadWords = ['sad', 'terrible', 'unfortunate', 'tragic', 'difficult'];
+
+                    if (excitedWords.some(word => text.toLowerCase().includes(word))) {
+                        return 'excited';
+                    } else if (sadWords.some(word => text.toLowerCase().includes(word))) {
+                        return 'sad';
+                    }
+                    return 'neutral';
+                }
+
+                startListening() {
+                    if (this.recognition && !this.isListening) {
+                        this.recognition.start();
+                    }
+                }
+
+                stopListening() {
+                    if (this.recognition && this.isListening) {
+                        this.recognition.stop();
+                    }
+                    this.synthesis.cancel();
+                }
+
+                updateVoiceStatus(status) {
+                    const voiceStatus = document.getElementById('voice-status');
+                    if (voiceStatus) {
+                        voiceStatus.textContent = status;
+                    }
+                }
+
+                showUnsupportedMessage() {
+                    const message = document.createElement('div');
+                    message.innerHTML = `
+                    <div style="
+                        position: fixed;
+                        top: 20px;
+                        left: 50%;
+                        transform: translateX(-50%);
+                        background: #ffeb3b;
+                        color: #333;
+                        padding: 15px;
+                        border-radius: 5px;
+                        text-align: center;
+                        z-index: 1000;
+                        box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+                    ">
+                        Voice control is not supported in your browser. 
+                        Try using Google Chrome for the best experience.
+                    </div>
+                `;
+                    document.body.appendChild(message);
+
+                    setTimeout(() => {
+                        message.remove();
+                    }, 5000);
+                }
+            }
+
+            // UI Manager
+            class UIManager {
+                constructor(app) {
+                    this.app = app;
+                    this.init();
+                }
+
+                init() {
+                    this.setupInteractiveElements();
+                    this.setupSettingsPanel();
+                }
+
+                setupInteractiveElements() {
+                    // Settings button
+                    document.getElementById('settings-btn').addEventListener('click', () => {
+                        this.toggleSettings();
+                    });
+
+                    // Theme button
+                    document.getElementById('theme-btn').addEventListener('click', () => {
+                        this.toggleTheme();
+                    });
+
+                    // Bookmark button
+                    document.getElementById('bookmark-btn').addEventListener('click', () => {
+                        this.addBookmark();
+                    });
+
+                    // Help button
+                    document.getElementById('help-btn').addEventListener('click', () => {
+                        this.showHelp();
+                    });
+                }
+
+                setupSettingsPanel() {
+                    // Close settings button
+                    document.getElementById('close-settings').addEventListener('click', () => {
+                        this.hideSettings();
+                    });
+
+                    // Animation speed slider
+                    document.getElementById('animation-speed').addEventListener('input', (e) => {
+                        this.app.setAnimationSpeed(e.target.value);
+                    });
+
+                    // Font size slider
+                    document.getElementById('font-size').addEventListener('input', (e) => {
+                        document.querySelectorAll('.page-content').forEach(content => {
+                            content.style.fontSize = `${e.target.value}em`;
+                        });
+                    });
+                }
+
+                toggleSettings() {
+                    const settingsPanel = document.getElementById('settings-panel');
+                    settingsPanel.classList.toggle('show');
+                }
+
+                hideSettings() {
+                    const settingsPanel = document.getElementById('settings-panel');
+                    settingsPanel.classList.remove('show');
+                }
+
+                toggleTheme() {
+                    // This would toggle between light and dark themes in a real implementation
+                    document.body.style.filter = document.body.style.filter === 'hue-rotate(180deg)' ? '' : 'hue-rotate(180deg)';
+                }
+
+                addBookmark() {
+                    // This would save the current page as a bookmark in a real implementation
+                    const currentPage = this.app.currentPage;
+                    alert(`Bookmark added for page ${currentPage}`);
+                }
+
+                showHelp() {
+                    // This would show a help modal in a real implementation
+                    alert("LiquidRead Help:\n\n- Use arrow keys or buttons to navigate\n- Enable gesture control for hand tracking\n- Enable voice control for voice commands\n- Click the highlight button to mark text");
+                }
+
+                showGestureFeedback(gestureType, gestureAction, icon) {
+                    const feedback = document.getElementById('gesture-feedback');
+                    const gestureTypeElem = document.getElementById('gesture-type');
+                    const gestureActionElem = document.getElementById('gesture-action');
+                    const gestureIcon = document.getElementById('gesture-icon');
+
+                    gestureTypeElem.textContent = gestureType;
+                    gestureActionElem.textContent = gestureAction;
+                    gestureIcon.className = icon;
+
+                    feedback.classList.add('show');
+
+                    setTimeout(() => {
+                        feedback.classList.remove('show');
+                    }, 2000);
+                }
+            }
+
+            // Initialize the application when the page loads
+            document.addEventListener('DOMContentLoaded', function () {
+                window.liquidRead = new LiquidRead();
+            });
+        </script>
+    </body>
+
+    </html>
+</body>
+
+</html>
